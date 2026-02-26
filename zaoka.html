@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>灶咖 POS 櫃檯系統 - 專業版</title>
+    <style>
+        :root { --primary: #f39c38; --dark: #4a3328; --bg: #f39c38; --danger: #e74c3c; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+        
+        /* 左側：菜單區 */
+        .menu-area { flex: 2; padding: 15px; overflow-y: auto; background: var(--bg); position: relative; }
+        .tab-nav { display: flex; gap: 5px; margin-bottom: 15px; position: sticky; top: 0; background: var(--bg); padding: 5px 0; z-index: 10; flex-wrap: wrap; }
+        .tab-btn { padding: 10px 15px; border: none; border-radius: 5px; background: rgba(255,255,255,0.6); cursor: pointer; font-weight: bold; font-size: 0.9rem; }
+        .tab-btn.active { background: var(--dark); color: white; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; position: relative; z-index: 1; }
+        .item-btn { 
+            background: white; border: none; border-radius: 8px; padding: 12px 8px; 
+            text-align: center; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.1); font-weight: bold;
+            display: flex; flex-direction: column; justify-content: space-between; height: 100px; color: var(--dark);
+        }
+        .item-btn small { font-weight: normal; color: #888; font-size: 0.75rem; display: block; margin-top: 2px; line-height: 1.1; }
+        .item-btn:active { transform: scale(0.95); background: #eee; }
+        .item-btn span.price { color: var(--primary); font-size: 0.95rem; }
+
+        /* 右側：側欄 */
+        .side-panel { flex: 1; background: #fff9f2; border-left: 2px solid var(--dark); display: flex; flex-direction: column; min-width: 360px; }
+        .order-list { flex: 1; padding: 15px; overflow-y: auto; }
+        .order-item { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed #ccc; }
+        .order-item-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .item-controls { margin-top: 8px; display: flex; gap: 15px; align-items: center; }
+        .rice-select { padding: 4px; border-radius: 4px; border: 1px solid #ccc; font-size: 0.85rem; }
+        .item-detail { font-size: 0.8rem; color: #e67e22; font-weight: bold; }
+        
+        /* 結帳區 */
+        .payment-area { padding: 15px; background: #fff; border-top: 2px solid #eee; }
+        .discount-row { margin-bottom: 10px; padding: 10px; background: #e8f5e9; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .eco-input { width: 50px; padding: 5px; text-align: center; border: 1px solid #4caf50; border-radius: 4px; }
+        
+        .total-display { font-size: 1.8rem; font-weight: bold; color: var(--dark); display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .pay-input { width: 100%; font-size: 1.6rem; padding: 8px; border: 2px solid var(--primary); border-radius: 5px; box-sizing: border-box; text-align: right; }
+        .change-display { font-size: 1.8rem; font-weight: bold; color: var(--danger); text-align: right; margin-top: 8px; }
+        .cash-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 10px; }
+        .preset-btn { padding: 10px; border: 1px solid #ddd; border-radius: 5px; background: #f8f8f8; cursor: pointer; font-weight: bold; }
+
+        /* Modal */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-box { background: white; padding: 25px; border-radius: 15px; width: 90%; max-width: 400px; }
+        .qty-box { display: flex; align-items: center; justify-content: center; gap: 20px; margin: 20px 0; border-top: 1px solid #eee; border-bottom: 1px solid #eee; padding: 15px 0; }
+        .qty-btn { width: 45px; height: 45px; border-radius: 50%; border: 2px solid var(--dark); background: white; font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .qty-btn:active { background: #eee; }
+        .confirm-btn { width: 100%; padding: 15px; background: var(--dark); color: white; border: none; border-radius: 8px; font-size: 1.2rem; font-weight: bold; margin-top: 10px; cursor: pointer; }
+        .opt-btn { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 5px; background: white; cursor: pointer; text-align: center; font-size: 0.9rem; }
+        .opt-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        
+        #receipt-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 2000; justify-content: center; align-items: center; }
+
+        /* =======================================================
+           以下為新增的 RWD 手機版魔法排版
+           ======================================================= */
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column; /* 把左右排列變成上下排列 */
+            }
+            .menu-area {
+                flex: 1; /* 上半部佔一半空間 */
+                padding: 10px;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .side-panel {
+                flex: 1; /* 下半部佔一半空間 */
+                width: 100%;
+                min-width: 100%; /* 覆寫原本的 360px，讓它符合手機寬度 */
+                border-left: none;
+                border-top: 3px solid var(--dark); /* 把左邊框改成上邊框區隔 */
+            }
+            .tab-nav {
+                flex-wrap: nowrap; /* 讓分類按鈕不換行 */
+                overflow-x: auto; /* 允許橫向滑動 */
+                padding-bottom: 5px;
+            }
+            .tab-nav::-webkit-scrollbar { 
+                display: none; /* 隱藏分類按鈕下面的滾動條，比較美觀 */
+            }
+            .tab-btn {
+                flex: 0 0 auto; /* 讓按鈕不要被壓縮 */
+                padding: 8px 12px;
+            }
+            .grid {
+                grid-template-columns: repeat(2, 1fr); /* 手機版強制一排兩格菜單 */
+            }
+            .payment-area {
+                padding: 10px;
+            }
+            .total-display {
+                font-size: 1.4rem; /* 稍微縮小字體 */
+            }
+            .pay-input {
+                font-size: 1.2rem;
+            }
+            .change-display {
+                font-size: 1.4rem;
+            }
+            .confirm-btn {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="option-modal" class="modal-overlay">
+    <div class="modal-box">
+        <div id="modal-item-name" style="font-size:1.4rem; font-weight:bold; text-align:center;">名稱</div>
+        <div id="modal-item-en" style="font-size:0.9rem; color:#888; text-align:center; margin-bottom:10px;">English Name</div>
+        
+        <div id="qty-row">
+            <div class="qty-box">
+                <button class="qty-btn" onclick="updateModalQty(-1)">-</button>
+                <span id="modal-qty" style="font-size:1.8rem; font-weight:bold; min-width:40px; text-align:center;">1</span>
+                <button class="qty-btn" onclick="updateModalQty(1)">+</button>
+            </div>
+        </div>
+
+        <div id="sauce-row" style="margin-bottom:15px; display:none;">
+            <label style="display:block; font-weight:bold; margin-bottom:8px;">🍯 醬量選擇 Sauce Level：</label>
+            <div style="display:flex; gap:5px;">
+                <button class="opt-btn sauce-opt active" onclick="selectBtn('sauce', '醬正常', this)">醬正常<br><small>Normal</small></button>
+                <button class="opt-btn sauce-opt" onclick="selectBtn('sauce', '醬多', this)">醬多<br><small>More</small></button>
+                <button class="opt-btn sauce-opt" onclick="selectBtn('sauce', '醬少', this)">醬少<br><small>Less</small></button>
+            </div>
+        </div>
+
+        <div id="side-sauce-row" style="margin-bottom:15px; display:none;">
+            <label style="display:block; font-weight:bold; margin-bottom:8px;">✨ 單點醬料選擇 Sauce Type：</label>
+            <div style="display:flex; gap:5px;">
+                <button class="opt-btn side-sauce-opt active" onclick="selectBtn('side-sauce', '原味', this)">原味<br><small>Original</small></button>
+                <button class="opt-btn side-sauce-opt" onclick="selectBtn('side-sauce', '蜂蜜芥末', this)">蜂蜜芥末<br><small>Honey Mustard</small></button>
+                <button class="opt-btn side-sauce-opt" onclick="selectBtn('side-sauce', '塔塔', this)">塔塔<br><small>Tatar</small></button>
+            </div>
+        </div>
+
+        <button class="confirm-btn" onclick="addConfirmedToOrder()">加入清單 Add</button>
+        <button style="width:100%; background:none; border:none; color:gray; margin-top:10px; cursor:pointer;" onclick="closeModal('option-modal')">取消 Cancel</button>
+    </div>
+</div>
+
+<div class="menu-area">
+    <div class="tab-nav">
+        <button class="tab-btn active" onclick="showTab('bento', this)">美味便當<br><small>Bento</small></button>
+        <button class="tab-btn" onclick="showTab('curry', this)">咖哩系列<br><small>Curry</small></button>
+        <button class="tab-btn" onclick="showTab('honey', this)">蜂蜜系列<br><small>Honey</small></button>
+        <button class="tab-btn" onclick="showTab('tatar', this)">塔塔系列<br><small>Tatar</small></button>
+        <button class="tab-btn" onclick="showTab('original', this)">原味系列<br><small>Original</small></button>
+        <button class="tab-btn" onclick="showTab('side', this)">單點項目<br><small>Side Dish</small></button>
+        <button class="tab-btn" onclick="showTab('hidden', this)" style="background:#4a3328; color:#fff;">✨ 隱藏版<br><small>Hidden</small></button>
+    </div>
+
+    <div id="bento" class="grid tab-content"></div>
+    <div id="curry" class="grid tab-content" style="display:none"></div>
+    <div id="honey" class="grid tab-content" style="display:none"></div>
+    <div id="tatar" class="grid tab-content" style="display:none"></div>
+    <div id="original" class="grid tab-content" style="display:none"></div>
+    <div id="side" class="grid tab-content" style="display:none"></div>
+    <div id="hidden" class="grid tab-content" style="display:none"></div>
+</div>
+
+<div class="side-panel">
+    <div style="padding:15px; background:var(--dark); color:white; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-weight:bold;">灶咖 POS</span>
+        <span id="current-order-id" style="background:var(--primary); padding:2px 8px; border-radius:4px;">下一單：1</span>
+    </div>
+    <div class="order-list" id="order-list"></div>
+    
+    <div class="payment-area">
+        <div class="discount-row">
+            <span style="color:#2e7d32; font-weight:bold;">♻️ 自備碗個數 (-$5/個)</span>
+            <input type="number" id="eco-count" class="eco-input" value="0" min="0" oninput="updateUI()">
+        </div>
+        <div class="total-display"><span>總計 Total</span><span>$<span id="total-price">0</span></span></div>
+        <div class="cash-presets">
+            <button class="preset-btn" onclick="quickPay(100)">100</button>
+            <button class="preset-btn" onclick="quickPay(500)">500</button>
+            <button class="preset-btn" onclick="quickPay(1000)">1000</button>
+        </div>
+        <input type="number" id="cash-given" class="pay-input" placeholder="客戶付錢 Cash" oninput="calcChange()">
+        <div class="change-display" id="change-text">找零：$0</div>
+        <button class="confirm-btn" onclick="finishOrder()">完成結帳 Checkout</button>
+        <button style="width:100%; background:none; border:none; color:gray; cursor:pointer; margin-top:5px;" onclick="clearAll()">取消整單 Cancel</button>
+    </div>
+</div>
+
+<div id="receipt-modal">
+    <div style="background: white; padding: 40px; border-radius: 20px; text-align: center; width: 320px;">
+        <h2 style="margin:0">交易成功</h2>
+        <div style="margin-top:10px">取餐編號 No.</div>
+        <div style="font-size:7rem; font-weight:bold; color:var(--primary);" id="modal-order-num">1</div>
+        <div id="modal-change-info" style="font-size:1.4rem; margin-bottom:20px"></div>
+        <button class="confirm-btn" onclick="resetForNext()">下一位客人 Next</button>
+    </div>
+</div>
+
+<script>
+    // 定義資料：加入 en (英文) 和 sauceEditable (是否可調醬量)
+    // sauceEditable: true 代表可以選 正常/多/少 (蒜泥、蔥鹽、韓式)
+    const itemsData = {
+        bento: [
+            {name:"蒜泥白肉飯", en:"Garlic Pork Rice", price:110, sauceEditable:true}, 
+            {name:"蔥鹽豬肉飯", en:"Scallion Pork Rice", price:120, sauceEditable:true}, 
+            {name:"日式燒肉飯", en:"BBQ Pork Rice", price:120},
+            {name:"泡菜炒豬肉飯", en:"Kimchi Pork Rice", price:120}, 
+            {name:"韓式炸雞飯", en:"Korean Fried Chicken", price:120, sauceEditable:true},
+            {name:"卡拉雞腿排飯", en:"Crispy Chicken Rice", price:120}
+        ],
+        curry: [
+            // 咖哩不能選醬量多寡
+            {name:"咖哩雞肉飯", en:"Curry Chicken Rice", price:120, isBento: true}, 
+            {name:"咖哩-日式豬排", en:"Curry Pork Cutlet", price:140}, 
+            {name:"咖哩-唐揚雞", en:"Curry Karaage", price:130}, 
+            {name:"咖哩-魚排", en:"Curry Fish Fillet", price:130}, 
+            {name:"咖哩-可樂餅", en:"Curry Croquette", price:130}
+        ],
+        honey: [
+            // 蜂蜜不能選醬量多寡
+            {name:"蜂蜜芥末-豬排", en:"Honey Mustard Pork", price:130}, 
+            {name:"蜂蜜芥末-唐揚雞", en:"Honey Mustard Karaage", price:120}, 
+            {name:"蜂蜜芥末-魚排", en:"Honey Mustard Fish", price:120}, 
+            {name:"蜂蜜芥末-可樂餅", en:"Honey Mustard Croquette", price:120}
+        ],
+        tatar: [
+            // 塔塔不能選醬量多寡
+            {name:"塔塔-日式豬排", en:"Tatar Sauce Pork", price:130}, 
+            {name:"塔塔-唐揚雞", en:"Tatar Sauce Karaage", price:120}, 
+            {name:"塔塔-魚排", en:"Tatar Sauce Fish", price:120}, 
+            {name:"塔塔-可樂餅", en:"Tatar Sauce Croquette", price:120}
+        ],
+        original: [
+            {name:"原味-日式豬排", en:"Original Pork Cutlet", price:130}, 
+            {name:"原味-唐揚雞", en:"Original Karaage", price:120}, 
+            {name:"原味-魚排", en:"Original Fish Fillet", price:120}, 
+            {name:"原味-可樂餅", en:"Original Croquette", price:120}
+        ],
+        side: [
+            {name:"單點 咖哩雞肉", en:"Side Curry Chicken", price:80}, 
+            {name:"單點 蒜泥白肉", en:"Side Garlic Pork", price:60, sauceEditable:true}, // 假設單點蒜泥白肉也可以調醬
+            {name:"單點 菜飯(四菜)", en:"Rice w/ 4 Sides", price:100, isBento: true}, 
+            {name:"單點 菜飯(三菜)", en:"Rice w/ 3 Sides", price:80, isBento: true},
+            {name:"單點 日式炸豬排", en:"Side Pork Cutlet", price:80, isSideMeat: true}, 
+            {name:"單點 唐揚雞(4塊)", en:"Side Karaage(4pcs)", price:70, isSideMeat: true},
+            {name:"單點 酥炸魚排", en:"Side Fish Fillet", price:70, isSideMeat: true}, 
+            {name:"單點 可樂餅", en:"Side Croquette", price:45, isSideMeat: true},
+            {name:"單點 卡拉雞腿排", en:"Side Crispy Chicken", price:70}, 
+            {name:"單點 泡菜炒豬肉", en:"Side Kimchi Pork", price:70}, 
+            {name:"單點 韓式炸雞", en:"Side Korean Chicken", price:70, sauceEditable:true},
+            {name:"單點 蔥鹽豬肉", en:"Side Scallion Pork", price:70, sauceEditable:true}, 
+            {name:"單點 日式燒肉", en:"Side BBQ Pork", price:70},
+            {name:"單點 咖哩醬", en:"Side Curry Sauce", price:30}, 
+            {name:"蜂蜜芥末/塔塔醬", en:"Side Honey/Tatar Sauce", price:10},
+            {name:"單點 白飯", en:"Steamed Rice", price:15}, 
+            {name:"一樣配菜", en:"One Side Dish", price:20}
+        ],
+        hidden: [
+            {name:"韓式豬排", en:"Korean Style Pork", price:130, isBento: true, sauceEditable:true}
+        ]
+    };
+
+    let currentOrder = [];
+    let totalPrice = 0;
+    let orderCounter = 1;
+    let pendingItem = null;
+    let selectedSauce = "醬正常";
+    let selectedSideSauce = "原味";
+    let modalQty = 1;
+
+    function init() {
+        for(let key in itemsData) { renderGrid(key, itemsData[key]); }
+        updateUI();
+    }
+
+    function renderGrid(id, items) {
+        const grid = document.getElementById(id);
+        const defaultIsBento = (id !== 'side' && id !== 'hidden') || id === 'hidden'; 
+        grid.innerHTML = items.map(item => {
+            const bentoStatus = (item.isBento !== undefined) ? item.isBento : defaultIsBento;
+            // 點擊觸發 openOptions，傳入英文名和是否可調醬量
+            const clickAction = `openOptions('${item.name}', '${item.en}', ${item.price}, ${bentoStatus}, ${item.sauceEditable || false}, ${item.isSideMeat || false})`;
+            return `
+                <div class="item-btn" onclick="${clickAction}">
+                    <div>${item.name}<small>${item.en}</small></div>
+                    <span class="price">$${item.price}</span>
+                </div>`;
+        }).join('');
+    }
+
+    function openOptions(name, en, price, isBento, sauceEditable, isSideMeat) {
+        pendingItem = { name, en, price, isBento, sauceEditable, isSideMeat };
+        document.getElementById('modal-item-name').innerText = name;
+        document.getElementById('modal-item-en').innerText = en;
+        
+        modalQty = 1;
+        updateModalQty(0);
+        selectedSauce = "醬正常"; selectedSideSauce = "原味";
+        
+        // 重設按鈕狀態
+        document.querySelectorAll('.sauce-opt').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.sauce-opt')[0].classList.add('active');
+        document.querySelectorAll('.side-sauce-opt').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.side-sauce-opt')[0].classList.add('active');
+
+        // 依據是否可調醬量 (sauceEditable) 顯示或隱藏醬料選項
+        document.getElementById('sauce-row').style.display = sauceEditable ? 'block' : 'none';
+        
+        // 依據是否為單點肉品顯示沾醬選項
+        document.getElementById('side-sauce-row').style.display = isSideMeat ? 'block' : 'none';
+
+        // 顯示 Modal
+        document.getElementById('option-modal').style.display = 'flex';
+    }
+
+    function updateModalQty(delta) {
+        modalQty = Math.max(1, modalQty + delta);
+        document.getElementById('modal-qty').innerText = modalQty;
+    }
+
+    function selectBtn(type, val, el) {
+        el.parentElement.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+        if(type === 'sauce') selectedSauce = val;
+        if(type === 'side-sauce') selectedSideSauce = val;
+    }
+
+    function addConfirmedToOrder() {
+        let note = [];
+        // 只有在可調醬量時，才將醬料選擇加入備註
+        if(pendingItem.sauceEditable) note.push(selectedSauce);
+        if(pendingItem.isSideMeat) note.push(selectedSideSauce);
+        
+        // 根據選擇的數量，加入多次 (為了讓每個便當可以獨立選擇飯量)
+        for(let i=0; i<modalQty; i++) {
+            currentOrder.push({ 
+                name: pendingItem.name, 
+                price: pendingItem.price, 
+                isBento: pendingItem.isBento,
+                rice: "正常飯", // 預設飯量
+                note: note.join(' / ') 
+            });
+        }
+        closeModal('option-modal');
+        updateUI();
+    }
+
+    function updateUI() {
+        const list = document.getElementById('order-list');
+        list.innerHTML = currentOrder.length === 0 ? `<div style="color:#999; text-align:center; margin-top:40px;">尚未點餐 Empty</div>` : 
+            currentOrder.map((item, idx) => `
+                <div class="order-item">
+                    <div class="order-item-header">
+                        <div>
+                            <strong>${item.name}</strong>
+                            ${item.note ? `<div class="item-detail">${item.note}</div>` : ''}
+                        </div>
+                        <span>$${item.price} <button onclick="removeItem(${idx})" style="border:none; color:red; background:none; cursor:pointer; font-weight:bold;">✕</button></span>
+                    </div>
+                    ${item.isBento ? `
+                    <div class="item-controls">
+                        <label style="font-size:0.8rem;">🍚 飯量 Rice：</label>
+                        <select class="rice-select" onchange="updateRice(${idx}, this.value)">
+                            <option value="正常飯" ${item.rice==='正常飯'?'selected':''}>正常 Normal</option>
+                            <option value="多飯" ${item.rice==='多飯'?'selected':''}>多飯 More</option>
+                            <option value="少飯" ${item.rice==='少飯'?'selected':''}>少飯 Less</option>
+                            <option value="不要飯" ${item.rice==='不要飯'?'selected':''}>不要飯 No Rice</option>
+                        </select>
+                    </div>` : ''}
+                </div>
+            `).join('');
+        
+        let subtotal = currentOrder.reduce((sum, item) => sum + item.price, 0);
+        const ecoCount = parseInt(document.getElementById('eco-count').value) || 0;
+        const ecoDiscount = ecoCount * 5;
+        
+        totalPrice = Math.max(0, subtotal - ecoDiscount);
+        document.getElementById('total-price').innerText = totalPrice;
+        document.getElementById('current-order-id').innerText = `下一單：${orderCounter}`;
+        calcChange();
+    }
+
+    function updateRice(idx, val) {
+        currentOrder[idx].rice = val;
+    }
+
+    function removeItem(idx) { currentOrder.splice(idx, 1); updateUI(); }
+    function quickPay(amount) { document.getElementById('cash-given').value = amount; calcChange(); }
+    function calcChange() {
+        const cash = parseFloat(document.getElementById('cash-given').value) || 0;
+        const change = cash - totalPrice;
+        const display = document.getElementById('change-text');
+        display.innerText = change < 0 ? `不足 $${Math.abs(change)}` : `找零：$${change}`;
+        display.style.color = change < 0 ? "orange" : "var(--danger)";
+    }
+
+    function finishOrder() {
+        if(totalPrice === 0 && currentOrder.length === 0) return;
+        const cash = parseFloat(document.getElementById('cash-given').value) || 0;
+        if(cash < totalPrice) return alert("金額不足 Not enough cash");
+        document.getElementById('modal-order-num').innerText = orderCounter;
+        document.getElementById('modal-change-info').innerText = `找零：${cash - totalPrice} 元`;
+        document.getElementById('receipt-modal').style.display = 'flex';
+    }
+
+    function resetForNext() {
+        document.getElementById('receipt-modal').style.display = 'none';
+        orderCounter++;
+        currentOrder = [];
+        document.getElementById('cash-given').value = '';
+        document.getElementById('eco-count').value = '0';
+        updateUI();
+    }
+
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+    function showTab(tabId, el) {
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).style.display = 'grid';
+        el.classList.add('active');
+    }
+
+    function clearAll() { if(confirm("確定取消整單？ Are you sure?")) { currentOrder = []; updateUI(); } }
+
+    init();
+</script>
+</body>
+</html>
